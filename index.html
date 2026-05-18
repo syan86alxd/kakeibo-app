@@ -1,0 +1,704 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>家計簿（プール/貯金/設定）</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --text:#111;
+      --sub:#666;
+      --line:#ddd;
+      --card:#f7f7f7;
+      --accent:#3b82f6;
+      --mint:#cfecef;
+      --danger:#e11d48;
+      --shadow: 0 6px 18px rgba(0,0,0,.08);
+      --radius:16px;
+    }
+    *{ box-sizing:border-box; }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, "Hiragino Kaku Gothic ProN", "Noto Sans JP", sans-serif;
+      background:var(--bg);
+      color:var(--text);
+    }
+    .app{
+      max-width:420px;
+      margin:0 auto;
+      min-height:100vh;
+      padding:14px 14px 78px; /* 下部タブ分の余白 */
+    }
+    .topbar{
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      padding:6px 0 2px;
+      font-weight:800;
+      letter-spacing:.02em;
+    }
+    .screen{ display:none; }
+    .screen.active{ display:block; }
+
+    .hint{
+      margin:10px 2px 10px;
+      color:var(--sub);
+      font-size:14px;
+      font-weight:700;
+    }
+
+    .card{
+      background:#fff;
+      border:1px solid var(--line);
+      border-radius:var(--radius);
+      box-shadow: var(--shadow);
+      padding:14px;
+      margin:10px 0;
+    }
+    .bigMoneyBox{
+      background:var(--mint);
+      border-radius:22px;
+      padding:26px 16px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      margin:10px 0 8px;
+    }
+    .bigMoney{
+      font-size:44px;
+      font-weight:900;
+      letter-spacing:.02em;
+    }
+    .bigMoney.negative{ color:var(--danger); }
+
+    .subStats{
+      display:flex;
+      gap:10px;
+      flex-wrap:wrap;
+      margin:4px 0 0;
+    }
+    .pill{
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      padding:10px 12px;
+      border-radius:14px;
+      border:1px solid var(--line);
+      background:#fff;
+      font-weight:800;
+      color:#111;
+    }
+    .pill small{
+      font-weight:700;
+      color:var(--sub);
+    }
+
+    .sectionTitle{
+      font-weight:900;
+      margin:0 0 10px;
+      font-size:16px;
+    }
+
+    .row{
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .row > *{ flex:1; }
+
+    input, button, select{
+      width:100%;
+      font-size:16px;
+      padding:12px 12px;
+      border-radius:12px;
+      border:1px solid var(--line);
+      background:#fff;
+    }
+    select{
+      appearance:auto;
+    }
+    button{
+      background:var(--accent);
+      color:#fff;
+      font-weight:900;
+      border:none;
+      cursor:pointer;
+    }
+    button.secondary{
+      background:#111;
+    }
+    button.ghost{
+      background:#fff;
+      color:#111;
+      border:1px solid var(--line);
+    }
+    button.danger{
+      background:var(--danger);
+    }
+    small{ color:var(--sub); }
+
+    .divider{
+      height:1px;
+      background:var(--line);
+      margin:14px 0;
+    }
+
+    .list{
+      margin:0;
+      padding-left:18px;
+    }
+    .list li{
+      margin:8px 0;
+      line-height:1.35;
+    }
+    .muted{ color:var(--sub); }
+
+    /* 下部タブ */
+    .tabbar{
+      position:fixed;
+      left:0; right:0; bottom:0;
+      background:#fff;
+      border-top:1px solid var(--line);
+      display:flex;
+      justify-content:center;
+      padding:10px 8px;
+      gap:10px;
+    }
+    .tabbarInner{
+      width:min(420px, 100%);
+      display:flex;
+      gap:10px;
+      padding:0 14px;
+    }
+    .tabbtn{
+      flex:1;
+      padding:12px 0;
+      border-radius:12px;
+      border:1px solid var(--line);
+      background:#f3f4f6;
+      color:#111;
+      font-weight:900;
+    }
+    .tabbtn.active{
+      background:var(--accent);
+      color:#fff;
+      border-color:transparent;
+    }
+
+    /* 棒グラフ */
+    canvas{
+      width:100%;
+      height:200px;
+      border-radius:14px;
+      background:#fff;
+      border:1px solid var(--line);
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <div class="topbar">💰 家計簿</div>
+
+    <!-- プール -->
+    <section id="screen-pool" class="screen active">
+      <div class="hint" id="periodHint">あと--日 (--/--〜--/--)</div>
+
+      <div class="card">
+        <div class="bigMoneyBox">
+          <div id="poolBalance" class="bigMoney">¥0</div>
+        </div>
+
+        <!-- ★追加：クレカ合計表示 -->
+        <div class="subStats">
+          <div class="pill"><span>💳</span><small>今月クレカ合計</small>&nbsp;<span id="cardTotal">¥0</span></div>
+        </div>
+
+        <div style="height:8px"></div>
+        <small class="muted">※「当月」は毎月20日〜翌月19日。20日にリセットされ、残額＋毎月貯金額が貯金へ計上されます。</small>
+      </div>
+
+      <div class="card">
+        <div class="sectionTitle">② 支出入力（すぐ記録）</div>
+
+        <input id="expenseItem" type="text" placeholder="内容（例：ランチ）" />
+        <div style="height:8px"></div>
+
+        <input id="expenseAmount" type="number" placeholder="金額" inputmode="numeric" />
+        <div style="height:8px"></div>
+
+        <!-- ★追加：支払方法 -->
+        <select id="expenseMethod">
+          <option value="cash">💵 現金</option>
+          <option value="card">💳 クレカ</option>
+        </select>
+
+        <div style="height:10px"></div>
+        <button id="addExpenseBtn">追加</button>
+
+        <div class="divider"></div>
+
+        <div class="sectionTitle">最近の支出（直近7日）</div>
+        <ul id="recentExpenses" class="list"></ul>
+        <small id="recentNote" class="muted"></small>
+      </div>
+    </section>
+
+    <!-- 貯金 -->
+    <section id="screen-savings" class="screen">
+      <div class="hint">現在までの貯金</div>
+
+      <div class="card">
+        <div class="bigMoneyBox">
+          <div id="savingsTotal" class="bigMoney">¥0</div>
+        </div>
+        <small class="muted">※貯金は「月リセット時（毎月20日）」に計上されます。</small>
+      </div>
+
+      <div class="card">
+        <div class="sectionTitle">貯金の変遷（棒グラフ）</div>
+        <canvas id="savingsChart" width="380" height="220"></canvas>
+        <small class="muted">棒は「リセット時点の累計貯金」です（最大12本表示）。</small>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="screen-settings" class="screen">
+      <div class="hint">設定（当月ごとに設定できます）</div>
+
+      <div class="card">
+        <div class="sectionTitle">当月（20日〜翌19日）の設定</div>
+
+        <small class="muted" id="settingsPeriodLabel">期間：--/--〜--/--</small>
+        <div style="height:10px"></div>
+
+        <input id="incomeInput" type="number" placeholder="手取り（例：250000）" inputmode="numeric" />
+        <div style="height:8px"></div>
+        <input id="savingInput" type="number" placeholder="毎月の貯金額（例：100000）" inputmode="numeric" />
+        <div style="height:10px"></div>
+        <button id="saveSettingsBtn">保存（当月に反映）</button>
+
+        <div class="divider"></div>
+
+        <div class="sectionTitle">データ操作</div>
+        <button id="resetAllBtn" class="danger">全データを初期化（注意）</button>
+        <div style="height:8px"></div>
+        <button id="exportBtn" class="ghost">データを書き出し（JSON表示）</button>
+        <pre id="exportArea" style="white-space:pre-wrap; word-break:break-word; display:none; background:#0b1020; color:#e5e7eb; padding:12px; border-radius:12px; margin-top:10px;"></pre>
+      </div>
+    </section>
+  </div>
+
+  <!-- 下部タブ -->
+  <div class="tabbar">
+    <div class="tabbarInner">
+      <button class="tabbtn active" data-target="pool">プール</button>
+      <button class="tabbtn" data-target="savings">貯金</button>
+      <button class="tabbtn" data-target="settings">設定</button>
+    </div>
+  </div>
+
+<script>
+/**
+ * データ構造（localStorageにJSONで保存）：
+ * - periodKey: その月の開始日(20日)を "YYYY-MM-20" 形式でキー化
+ * - periods{ income, saving, startBalance, balance, expenses:[{dateISO,item,amount,method}] }
+ * - savingsTotal: 確定した累計貯金（リセット時に加算）
+ * - savingsSnapshots: [{ periodKey, totalSavings, atISO }]
+ */
+const STORAGE_KEY = "kakeibo_v2";
+
+function yen(n){
+  const num = Number(n) || 0;
+  return "¥" + Math.round(num).toLocaleString("ja-JP");
+}
+function toISODate(d){ return new Date(d).toISOString(); }
+function pad2(n){ return String(n).padStart(2,"0"); }
+
+function getPeriodStart(date = new Date()){
+  const d = new Date(date);
+  const day = d.getDate();
+  // 当月の20日開始： day>=20 なら今月20日、そうでなければ前月20日
+  let y = d.getFullYear();
+  let m = d.getMonth(); // 0-11
+  if(day < 20){
+    m -= 1;
+    if(m < 0){ m = 11; y -= 1; }
+  }
+  return new Date(y, m, 20, 0, 0, 0, 0);
+}
+function getNextReset(date = new Date()){
+  const start = getPeriodStart(date);
+  return new Date(start.getFullYear(), start.getMonth() + 1, 20, 0, 0, 0, 0);
+}
+function getPeriodEnd(date = new Date()){
+  // 翌月20日の前日＝翌月19日 23:59:59.999
+  const next = getNextReset(date);
+  return new Date(next.getTime() - 1);
+}
+function periodKeyFromStart(start){
+  return `${start.getFullYear()}-${pad2(start.getMonth()+1)}-20`;
+}
+function fmtMD(d){
+  const dd = new Date(d);
+  return `${dd.getMonth()+1}/${dd.getDate()}`;
+}
+function fmtPeriodLabel(now = new Date()){
+  const s = getPeriodStart(now);
+  const e = getPeriodEnd(now);
+  return `${fmtMD(s)}〜${fmtMD(e)}`;
+}
+function daysUntilReset(now = new Date()){
+  const next = getNextReset(now);
+  const ms = next.getTime() - now.getTime();
+  return Math.max(0, Math.ceil(ms / 86400000));
+}
+
+function loadData(){
+  const raw = localStorage.getItem(STORAGE_KEY);
+  if(!raw){
+    return {
+      version: 2,
+      savingsTotal: 0,
+      savingsSnapshots: [],
+      periods: {},
+      lastPeriodKey: null
+    };
+  }
+  try{
+    return JSON.parse(raw);
+  }catch(e){
+    return {
+      version: 2,
+      savingsTotal: 0,
+      savingsSnapshots: [],
+      periods: {},
+      lastPeriodKey: null
+    };
+  }
+}
+function saveData(data){
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+}
+
+function sumExpenses(expenses){
+  return (expenses || []).reduce((acc, x) => acc + (Number(x.amount)||0), 0);
+}
+
+/* ★追加：支払方法別の合計（methodが無い旧データは現金扱い） */
+function sumByMethod(expenses, method){
+  return (expenses || [])
+    .filter(e => (e.method || "cash") === method)
+    .reduce((acc, e) => acc + (Number(e.amount)||0), 0);
+}
+
+function ensureCurrentPeriod(data){
+  const now = new Date();
+  const start = getPeriodStart(now);
+  const keyNow = periodKeyFromStart(start);
+
+  // 初回
+  if(!data.lastPeriodKey){
+    data.lastPeriodKey = keyNow;
+  }
+
+  // lastPeriodKeyから現在まで、期間が進んでいたら繰り返しロールオーバー
+  // （アプリを開かなかった月があっても追いつく）
+  while(data.lastPeriodKey !== keyNow){
+    rolloverOnePeriod(data);
+  }
+
+  // 現在期間がなければ作る（初回 or データ破損対策）
+  if(!data.periods[keyNow]){
+    data.periods[keyNow] = {
+      income: 0,
+      saving: 0,
+      startBalance: 0,
+      balance: 0,
+      expenses: []
+    };
+  }
+
+  return keyNow;
+}
+
+function rolloverOnePeriod(data){
+  const now = new Date();
+  const currentStart = getPeriodStart(now);
+  const keyNow = periodKeyFromStart(currentStart);
+
+  const oldKey = data.lastPeriodKey;
+  const old = data.periods[oldKey] || { income:0, saving:0, startBalance:0, balance:0, expenses:[] };
+
+  // 旧期間の貯金計上：残額 + 毎月貯金額
+  const add = (Number(old.balance)||0) + (Number(old.saving)||0);
+  data.savingsTotal = (Number(data.savingsTotal)||0) + add;
+
+  data.savingsSnapshots = data.savingsSnapshots || [];
+  data.savingsSnapshots.push({
+    periodKey: oldKey,
+    totalSavings: data.savingsTotal,
+    atISO: toISODate(new Date())
+  });
+
+  // 次期間（=keyNow）を作成（設定は旧期間を引き継ぐが、当月で変更可能）
+  if(!data.periods[keyNow]){
+    const income = Number(old.income)||0;
+    const saving = Number(old.saving)||0;
+    const startBal = income - saving;
+    data.periods[keyNow] = {
+      income,
+      saving,
+      startBalance: startBal,
+      balance: startBal,
+      expenses: []
+    };
+  }
+
+  data.lastPeriodKey = keyNow;
+}
+
+function updatePeriodHint(){
+  const now = new Date();
+  const left = daysUntilReset(now);
+  document.getElementById("periodHint").textContent =
+    `あと${left}日（${fmtPeriodLabel(now)}）`;
+
+  document.getElementById("settingsPeriodLabel").textContent =
+    `期間：${fmtPeriodLabel(now)}`;
+}
+
+function renderPool(data, key){
+  const period = data.periods[key];
+
+  // 残額
+  const balEl = document.getElementById("poolBalance");
+  balEl.textContent = yen(period.balance);
+  if((Number(period.balance)||0) < 0){
+    balEl.classList.add("negative");
+  }else{
+    balEl.classList.remove("negative");
+  }
+
+  // ★クレカ合計
+  const cardTotal = sumByMethod(period.expenses, "card");
+  document.getElementById("cardTotal").textContent = yen(cardTotal);
+
+  // 直近7日支出
+  const ul = document.getElementById("recentExpenses");
+  ul.innerHTML = "";
+  const note = document.getElementById("recentNote");
+  const now = Date.now();
+  const weekAgo = now - 7*86400000;
+
+  const recent = (period.expenses || [])
+    .map(e => ({...e, t: new Date(e.dateISO).getTime(), method: (e.method || "cash")}))
+    .filter(e => e.t >= weekAgo)
+    .sort((a,b) => b.t - a.t);
+
+  const maxLines = 8; // 画面幅的に見える分
+  const show = recent.slice(0, maxLines);
+
+  if(show.length === 0){
+    const li = document.createElement("li");
+    li.textContent = "（直近7日の支出はまだありません）";
+    li.className = "muted";
+    ul.appendChild(li);
+    note.textContent = "";
+  }else{
+    show.forEach(e => {
+      const li = document.createElement("li");
+      const d = new Date(e.dateISO);
+      const icon = e.method === "card" ? "💳" : "💵";
+      li.textContent = `${fmtMD(d)} ${icon} ${e.item} ${yen(e.amount)}`;
+      ul.appendChild(li);
+    });
+    note.textContent = recent.length > maxLines
+      ? `※ 直近7日のうち表示できる分だけ表示（${maxLines}件まで）`
+      : "";
+  }
+}
+
+function renderSavings(data){
+  document.getElementById("savingsTotal").textContent = yen(data.savingsTotal);
+
+  // 棒グラフ（最大12本）
+  const canvas = document.getElementById("savingsChart");
+  const ctx = canvas.getContext("2d");
+
+  // 高DPI対応
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth;
+  const cssH = canvas.clientHeight;
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+  ctx.setTransform(1,0,0,1,0,0);
+  ctx.scale(dpr, dpr);
+
+  // 描画領域
+  const W = cssW, H = cssH;
+  ctx.clearRect(0,0,W,H);
+
+  const snaps = (data.savingsSnapshots || []).slice(-12);
+  if(snaps.length === 0){
+    ctx.fillStyle = "#666";
+    ctx.font = "14px system-ui";
+    ctx.fillText("まだデータがありません（最初の20日リセット後に表示）", 12, 24);
+    return;
+  }
+
+  const values = snaps.map(s => Number(s.totalSavings)||0);
+  const maxV = Math.max(...values, 1);
+
+  const padding = { l:36, r:14, t:14, b:34 };
+  const chartW = W - padding.l - padding.r;
+  const chartH = H - padding.t - padding.b;
+
+  // 軸（簡易）
+  ctx.strokeStyle = "#ddd";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(padding.l, padding.t);
+  ctx.lineTo(padding.l, padding.t + chartH);
+  ctx.lineTo(padding.l + chartW, padding.t + chartH);
+  ctx.stroke();
+
+  // 棒
+  const n = snaps.length;
+  const gap = 8;
+  const barW = Math.max(10, (chartW - gap*(n-1)) / n);
+
+  snaps.forEach((s, i) => {
+    const v = Number(s.totalSavings)||0;
+    const h = (v / maxV) * chartH;
+    const x = padding.l + i*(barW + gap);
+    const y = padding.t + (chartH - h);
+
+    ctx.fillStyle = "#3b82f6";
+    ctx.fillRect(x, y, barW, h);
+
+    // ラベル（月表示：periodKeyの月）
+    const parts = s.periodKey.split("-");
+    const mm = parts[1]; // YYYY-MM-20
+    const label = `${Number(mm)}月`;
+    ctx.fillStyle = "#111";
+    ctx.font = "12px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText(label, x + barW/2, padding.t + chartH + 18);
+  });
+
+  // 最大値表示（左上）
+  ctx.fillStyle = "#666";
+  ctx.font = "12px system-ui";
+  ctx.textAlign = "left";
+  ctx.fillText(`max: ${yen(maxV)}`, 10, 16);
+}
+
+function recalcBalance(period){
+  const startBal = (Number(period.income)||0) - (Number(period.saving)||0);
+  const spent = sumExpenses(period.expenses);
+  period.startBalance = startBal;
+  period.balance = startBal - spent;
+}
+
+function initUI(){
+  const data = loadData();
+  const key = ensureCurrentPeriod(data);
+
+  // UI初期反映
+  updatePeriodHint();
+
+  // 設定欄に現在値を表示
+  const period = data.periods[key];
+  document.getElementById("incomeInput").value = period.income || "";
+  document.getElementById("savingInput").value = period.saving || "";
+
+  renderPool(data, key);
+  renderSavings(data);
+
+  // 支出追加
+  document.getElementById("addExpenseBtn").addEventListener("click", () => {
+    const item = document.getElementById("expenseItem").value.trim();
+    const amount = Number(document.getElementById("expenseAmount").value);
+    const method = document.getElementById("expenseMethod").value; // cash / card
+
+    if(!item || !amount || amount <= 0) return;
+
+    period.expenses = period.expenses || [];
+    period.expenses.push({
+      dateISO: toISODate(new Date()),
+      item,
+      amount,
+      method
+    });
+
+    recalcBalance(period);
+    saveData(data);
+
+    renderPool(data, key);
+
+    document.getElementById("expenseItem").value = "";
+    document.getElementById("expenseAmount").value = "";
+    document.getElementById("expenseMethod").value = "cash";
+  });
+
+  // 設定保存（当月に反映：支出があっても残額が崩れないように再計算）
+  document.getElementById("saveSettingsBtn").addEventListener("click", () => {
+    const income = Number(document.getElementById("incomeInput").value);
+    const saving = Number(document.getElementById("savingInput").value);
+
+    if(income < 0 || saving < 0) return;
+
+    period.income = income || 0;
+    period.saving = saving || 0;
+
+    recalcBalance(period);
+    saveData(data);
+
+    renderPool(data, key);
+    renderSavings(data);
+    alert("保存しました（当月に反映）");
+  });
+
+  // 全データ初期化
+  document.getElementById("resetAllBtn").addEventListener("click", () => {
+    const ok = confirm("本当に全データを初期化しますか？（元に戻せません）");
+    if(!ok) return;
+    localStorage.removeItem(STORAGE_KEY);
+    location.reload();
+  });
+
+  // JSON出力
+  document.getElementById("exportBtn").addEventListener("click", () => {
+    const pre = document.getElementById("exportArea");
+    pre.style.display = (pre.style.display === "none") ? "block" : "none";
+    pre.textContent = JSON.stringify(loadData(), null, 2);
+  });
+
+  // タブ切り替え（下部）
+  document.querySelectorAll(".tabbtn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tabbtn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const target = btn.dataset.target;
+      document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+      document.getElementById(`screen-${target}`).classList.add("active");
+
+      // タブ移動時に更新
+      const d = loadData();
+      const k = ensureCurrentPeriod(d);
+      updatePeriodHint();
+      renderPool(d, k);
+      renderSavings(d);
+    });
+  });
+
+  // 起動時も念のため保存
+  saveData(data);
+}
+initUI();
+</script>
+</body>
+</html>
